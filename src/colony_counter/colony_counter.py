@@ -51,7 +51,7 @@ class ColonyCounter:
     def create_plate_mask(self, size_factor):
         img = self.working_image
         thresh = img.threshold(0, 255, otsu=True)  # plate vs background
-        circles = thresh.detect_circles_by_contour(min_area=0.5, max_area=0.99)
+        circles = thresh.detect_circles_by_hough(min_area=0.5, max_area=0.87, min_dist=img.image.shape[0]//4)
         if not circles:
             raise ex.NoPlateFoundError(
                 'No plate detected in the image. Please check the image quality or parameters.'
