@@ -318,6 +318,13 @@ class Image:
             label=f'{self.label}:threshold(thresh={thresh}, maxval={maxval}, type={thresh_type})',
         )
 
+    def morph(self, morph_type=cv2.MORPH_OPEN, kernel_type=cv2.MORPH_ELLIPSE, kernel_size: int = 5) -> Self:
+        """Apply morphological operations to the image."""
+        img = self.image.copy()
+        kernel = cv2.getStructuringElement(kernel_type, (kernel_size, kernel_size))
+        img = cv2.morphologyEx(img, morph_type, kernel)
+        return Image(img, self.colorspace, label=f'{self.label}:morph(morph_type={morph_type}, kernel_size={kernel_size})')
+
     def mask(self, mask: Self | np.ndarray, invert: bool = False):
         """Apply a mask to the image."""
         if isinstance(mask, Image):
