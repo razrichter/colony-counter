@@ -336,6 +336,7 @@ class Image:
         self,
         min_area: int | float = 10,
         max_area: int | float | None = None,
+        min_dist: int | float = 0,
     ) -> list[tuple[int, int, int]]:
         if min_area < 1:
             min_area = self.image.shape[0] * self.image.shape[1] * min_area
@@ -349,9 +350,6 @@ class Image:
             img = self.image
         img = cv2.medianBlur(img, 11)  # super blurry
         img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
-        # Morph open to get rid of noise
-        # kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5,5))
-        # img = cv2.morphologyEx(img, cv2.MORPH_OPEN, kernel, iterations=3)
         # Find contours and filter using contour area and aspect ratio
         cnts = cv2.findContours(img, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         cnts = cnts[0] if len(cnts) == 2 else cnts[1]
@@ -360,10 +358,58 @@ class Image:
             area = cv2.contourArea(c)
             if area < min_area or area > max_area:
                 continue
-            # Fit a circle to the contour
             (x, y), radius = cv2.minEnclosingCircle(c)
             circles.append((int(x), int(y), int(radius)))
-        return sorted(circles, key=lambda x: x[2], reverse=True)
+        # Filter circles by minimum distance between centers
+        filtered = []
+        for circ in sorted(circles, key=lambda x: x[2], reverse=True):
+            if all(np.hypot(circ[0] - fc[0], circ[1] - fc[1]) >= min_dist for fc in filtered):
+                filtered.append(circ)
+        return filtered
+
+    def detect_circles_by_hough(
+        self,
+        min_area: int | float = 0.1,
+        max_area: int | float | None = None,
+        dp: float = 1.2,
+        min_dist: int = 20,
+        param1: int = 100,
+        param2: int = 30,
+    ) -> list[tuple[int, int, int]]:
+        """Detect circles in the image using Hough Transform."""
+        if self.colorspace != ColorSpace.gray:
+            img = self.cvtColor(ColorSpace.gray).image
+        else:
+            img = self.image
+        img = cv2.medianBlur(img, 5)
+        if min_area < 1:
+            min_radius = int(np.sqrt(self.size * min_area / np.pi))
+        else:
+            min_radius = int(np.sqrt(min_area / np.pi))
+        if max_area is None:
+            max_radius = int(np.sqrt(self.size / np.pi))
+        elif max_area <= 1.0:
+            max_radius = int(np.sqrt(self.size * max_area / np.pi))
+        else:
+            max_radius = int(np.sqrt(max_area / np.pi))
+            min_area = self.size * min_area
+        if max_radius < min_radius:
+            max_radius, min_radius = min_radius, max_radius  # swap if radii are inverted
+        log.debug(f"Hough: min_radius={min_radius}, max_radius={max_radius}, {dp=}, {min_dist=}, {param1=}, {param2=}")
+        circles = cv2.HoughCircles(
+            img,
+            cv2.HOUGH_GRADIENT,
+            dp=dp,
+            minDist=min_dist,
+            param1=param1,
+            param2=param2,
+            minRadius=min_radius,
+            maxRadius=max_radius,
+        )
+        if circles is not None:
+            circles = np.uint16(np.around(circles))
+            return [(c[0], c[1], c[2]) for c in circles[0, :]]
+        return []
 
     def blob_detector(
         self,
