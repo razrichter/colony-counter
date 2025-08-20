@@ -467,15 +467,33 @@ class Image:
 
         # Filter by area
         if min_area is not None:
-            if min_area < 1:
-                min_area = self.image.shape[0] * self.image.shape[1] * min_area
-            stats = stats[stats[:, cv2.CC_STAT_AREA] >= min_area]
+            if min_area <= 1.0:
+                min_area = self.image.size * min_area
+        else:
+            min_area = 0
+
         if max_area is not None:
-            if max_area < 1:
-                max_area = self.image.shape[0] * self.image.shape[1] * max_area
-            stats = stats[stats[:, cv2.CC_STAT_AREA] <= max_area]
+            if max_area < 1.0:
+                max_area = self.image.size * max_area
+        else:
+            max_area = self.image.size
+        
+        res = {
+            'num_labels': 0,
+            'labels': labels,
+            'stats': [],
+            'centroids': []
+        }
+        for i in range(1, num_labels):
+            area = stats[i, cv2.CC_STAT_AREA]
+            if area < min_area or area > max_area:
+                res['labels'][labels == i] = 0
+                continue
+            res['stats'].append(stats[i])
+            res['centroids'].append(centroids[i])
+            res['num_labels'] += 1
         # Return the stats and centroids of the connected components
-        return {'num_labels': num_labels, 'labels': labels, 'stats': stats, 'centroids': centroids}
+        return res
 
     def segment_watershed(self, thresh=None) -> Self:
         if self.colorspace != ColorSpace.gray:
