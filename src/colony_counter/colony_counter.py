@@ -48,10 +48,7 @@ class ColonyCounter:
 
     # TODO - function to remove empty plate image as background
 
-    def mask_plate(self, size_factor: float = 0.87) -> Self:
-        """
-        Mask the plate area in the image.
-        """
+    def create_plate_mask(self, size_factor):
         img = self.working_image
         thresh = img.threshold(0, 255, otsu=True)  # plate vs background
         circles = thresh.detect_circles_by_contour(min_area=0.5, max_area=0.99)
@@ -65,8 +62,15 @@ class ColonyCounter:
         largest_circle = (largest_circle[0], largest_circle[1], adjusted_radius)
         mask = np.zeros(thresh.image.shape[:2], dtype=np.uint8)
         mask = cv2.circle(mask, (largest_circle[0], largest_circle[1]), largest_circle[2], 255, thickness=-1)
-        self.plate_mask = mask
-        self.working_image = img.mask(mask)
+        self.plate_mask = Image(mask, colorspace=ColorSpace.gray)
+        return self, mask
+
+    def mask_plate(self, size_factor: float = 0.87) -> Self:
+        """
+        Mask the plate area in the image.
+        """
+        _, mask = self.create_plate_mask(size_factor)
+        self.working_image = self.working_image.mask(mask)
         return self
 
     def threshold_colonies(self) -> Self:
